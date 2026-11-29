@@ -6,7 +6,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Get this repo (has the patch)
+      - name: Get this repo
         uses: actions/checkout@v5
 
       - name: Set up JDK 21
@@ -15,12 +15,17 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Fetch Echo Music and apply patch
+      - name: Fetch Echo Music and overlay changes
         run: |
-          ls -l echo-music-modifications.patch
+          echo "--- repo root ---"
+          ls -l
           git clone --depth 1 https://github.com/EchoMusicApp/Echo-Music.git src
-          cd src
-          git apply --verbose ../echo-music-modifications.patch || patch -p1 --batch --forward < ../echo-music-modifications.patch
+          echo "--- unzip ---"
+          unzip -o echo-music-changed-files.zip -d over
+          echo "--- overlay ---"
+          cp -r over/. src/
+          echo "--- check a changed file ---"
+          grep -c "LyricsTextColorKey" src/app/src/main/kotlin/com/music/echo/ui/component/Lyrics.kt
 
       - name: Install NDK and build
         run: |
