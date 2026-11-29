@@ -1,0 +1,81 @@
+name: Build APK
+
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get this repo
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Clone upstream (no changes yet)
+        run: |
+          git clone --depth 1 https://github.com/EchoMusicApp/Echo-Music.git src
+
+      - name: Install NDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;28.2.13676358"
+
+      - name: Baseline build (upstream, unmodified)
+        run: |
+          set -o pipefail
+          cd src
+          chmod +x gradlew
+          ./gradlew assembleUniversalGmsDebug --no-daemon --stacktrace 2>&1 | tee baseline.log
+
+      - name: Overlay changes
+        run: |
+          unzip -o echo-music-changed-files.zip -d over
+          cp -r over/. src/
+          grep -c LyricsTextColorKey src/app/src/main/kotlin/com/music/echo/ui/component/Lyrics.kt
+
+      - name: Build with changes
+        run: |
+          set -o pipefail
+          cd src
+          ./gradlew assembleUniversalGmsDebug --no-daemon --stacktrace 2>&1 | tee mod.log
+
+      - name: Collect errors
+        if: failure()
+        run: |
+          set +e
+          LOG=""
+          WHERE="unknown"
+          if [ -f src/mod.log ]; then LOG=src/mod.log; WHERE="changes ke saath build"; fi
+          if [ -f src/baseline.log ] && ! grep -q "BUILD SUCCESSFUL" src/baseline.log; then LOG=src/baseline.log; WHERE="upstream bina changes ke build"; fi
+          echo "FAILED AT: $WHERE"
+          echo "================ ERRORS ================"
+          grep -E "^e: |error:|FAILURE:|Caused by:|Unresolved reference|Type mismatch|Could not (resolve|find|download)|NDK|> Task .* FAILED" "$LOG" | head -30
+          echo "================ LAST 30 LINES ================"
+          tail -30 "$LOG"
+          MSG=$(grep -E "^e: |FAILURE:|Caused by:|Unresolved reference|Type mismatch|Could not (resolve|find|download)|NDK not|> Task .* FAILED" "$LOG" | head -3 | tr '\n' '|')
+          if [ -z "$MSG" ]; then MSG=$(tail -3 "$LOG" | tr '\n' '|'); fi
+          MSG=${MSG:0:800}
+          echo "::error title=Failed at: $WHERE::$MSG"
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            src/baseline.log
+            src/mod.log
+          if-no-files-found: warn
+
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: echo-music-debug-apk
+          path: src/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 30
