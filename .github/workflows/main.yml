@@ -7,13 +7,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Get this repo
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
-          java-version: '21'
-          distribution: 'temurin'
+          java-version: "21"
+          distribution: "temurin"
 
       - name: Fetch Echo Music and overlay changes
         run: |
@@ -24,8 +24,8 @@ jobs:
           unzip -o echo-music-changed-files.zip -d over
           echo "--- overlay ---"
           cp -r over/. src/
-          echo "--- check a changed file ---"
-          grep -c "LyricsTextColorKey" src/app/src/main/kotlin/com/music/echo/ui/component/Lyrics.kt
+          echo "--- verify ---"
+          grep -c LyricsTextColorKey src/app/src/main/kotlin/com/music/echo/ui/component/Lyrics.kt
 
       - name: Install NDK and build
         run: |
